@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>سباق النيون الأسطوري - HD التفاعلية</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', sans-serif; user-select: none; }
+        body { background: #05050a; color: #fff; display: flex; justify-content: center; align-items: center; min-height: 100vh; overflow: hidden; direction: rtl; }
+        
+        #game-wrapper { position: relative; width: 450px; height: 700px; border-radius: 20px; border: 3px solid #00ffcc; box-shadow: 0 0 40px rgba(0, 255, 204, 0.4); overflow: hidden; background: #0f0f1a; }
+        #canvas { display: block; background: #111118; width: 100%; height: 100%; }
+        
+        /* واجهات الشاشات التفاعلية */
+        .ui-screen { position: absolute; inset: 0; background: rgba(10, 10, 20, 0.95); display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 10; padding: 30px; text-align: center; transition: all 0.3s ease; }
+        .hide { opacity: 0; pointer-events: none; transform: scale(0.9); }
+        
+        h1 { font-size: 2.5rem; color: #00ffcc; text-shadow: 0 0 20px rgba(0,255,204,0.6); margin-bottom: 20px; }
+        .card { background: rgba(255,255,255,0.05); border: 1px solid rgba(0,255,204,0.2); padding: 20px; border-radius: 15px; width: 100%; margin-bottom: 30px; box-shadow: inset 0 0 15px rgba(0,0,0,0.5); }
+        .card h3 { color: #ff0055; margin-bottom: 10px; font-size: 1.3rem; }
+        
+        .btn { padding: 15px 40px; font-size: 1.3rem; font-weight: bold; color: #fff; background: linear-gradient(45deg, #ff0055, #00ffcc); border: none; border-radius: 50px; cursor: pointer; box-shadow: 0 0 20px rgba(255,0,85,0.4); transition: 0.2s; }
+        .btn:hover { transform: scale(1.05); box-shadow: 0 0 30px rgba(0,255,204,0.8); }
+
+        /* اللوحة العلوية الحية */
+        #hud { position: absolute; top: 15px; left: 15px; right: 15px; display: flex; justify-content: space-between; align-items: center; background: rgba(15,15,30,0.85); backdrop-filter: blur(5px); padding: 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.1); z-index: 5; font-size: 0.9rem; }
+        .stat span { color: #00ffcc; font-weight: bold; font-size: 1.1rem; }
+        
+        /* شريط تقدم المهمة */
+        #progress-container { position: absolute; top: 85px; left: 15px; right: 15px; height: 6px; background: rgba(255,255,255,0.1); border-radius: 3px; z-index: 5; overflow: hidden; }
+        #progress-bar { width: 0%; height: 100%; background: linear-gradient(90deg, #ff0055, #00ffcc); transition: width 0.2s; }
+        
+        /* تأثير اهتزاز الشاشة */
+        .shake { animation: shakeAnim 0.3s linear; }
+        @keyframes shakeAnim {
+            0%, 100% { transform: translate(0, 0); }
+            20% { transform: translate(-10px, 10px); }
+            40% { transform: translate(10px, -10px); }
+            60% { transform: translate(-5px, -5px); }
+            80% { transform: translate(5px, 5px); }
+        }
+
+        .instructions { font-size: 0.9rem; color: #aaa; margin-top: 15px; line-height: 1.5; }
+    </style>
+</head>
+<body>
+
+    <div id="game-wrapper">
+        <!-- لوحة البيانات الحية -->
+        <div id="hud">
+            <div class="stat">المهمة: <span id="hud-mission">1</span></div>
+            <div class="stat">العملات: <span id="hud-coins">0/5</span></div>
+            <div class="stat">السرعة: <span id="hud-speed">100</span> كم/س</div>
+        </div>
+        <div id="progress-container"><div id="progress-bar"></div></div>
+
+        <!-- شاشة البداية والمهمات -->
+        <div id="start-screen" class="ui-screen">
+            <h1 id="m-title">المهمة 1: الانطلاق</h1>
+            <div class="card">
+                <h3>المطلوب:</h3>
+                <p id="m-desc">اجمع 5 عملات ذهبية وتجنب سيارات الأعداء.</p>
+                <p class="instructions">💡 تحرك عبر تحريك الماوس أو إصبعك يميناً ويساراً.<br><b>اضغط مطولاً لتفعيل النيترو الخارق! 🔥</b></p>
+            </div>
+            <button class="btn" id="start-btn">تشغيل المحرك 🏎️</button>
+        </div>
+
+        <!-- شاشة الخسارة التفاعلية -->
+        <div id="game-over-screen" class="ui-screen hide">
+            <h1 style="color: #ff0055; text-shadow: 0 0 20px rgba(255,0,85,0.6);">تحطم الهيكل! 💥</h1>
+            <div class="card">
+                <p>فشلت في تلبية متطلبات المهمة. تم تدمير سيارتك النيون بالكامل.</p>
+            </div>
+            <button class="btn" id="retry-btn">إصلاح وإعادة المحاولة 🛠️</button>
+        </div>
+
+        <!-- شاشة النصر النهائي -->
+        <div id="victory-screen" class="ui-screen hide">
+            <h1 style="color: #00ffcc;">أسطورة الشوارع! 🎉</h1>
+            <div class="card">
+                <p>تهانينا! لقد أنهيت جميع المهمات، وتغلبت على النيترو الخارق بكفاءة.</p>
+            </div>
+            <button class="btn" onclick="location.reload()">اللعب من جديد 🔄</button>
+        </div>
+
+        <!-- لعبة جرافيكس مستندة إلى Canvas عالي الدقة -->
+        <canvas id="canvas" width="450" height="700"></canvas>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const wrapper = document.getElementById('game-wrapper');
+
+        // عناصر واجهة المستخدم
+        const startScreen = document.getElementById('start-screen');
+        const gameOverScreen = document.getElementById('game-over-screen');
+        const victoryScreen = document.getElementById('victory-screen');
+        const startBtn = document.getElementById('start-btn');
+        const retryBtn = document.getElementById('retry-btn');
+        
+        const hudMission = document.getElementById('hud-mission');
+        const hudCoins = document.getElementById('hud-coins');
+        const hudSpeed = document.getElementById('hud-speed');
+        const progressBar = document.getElementById('progress-bar');
+        const mTitle = document.getElementById('m-title');
+        const mDesc = document.getElementById('m-desc');
+
+        // توليد الأصوات تفاعلياً بدون ملفات خارجية (Audio API)
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playSound(type) {
+            if (!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+
+            if (type === 'coin') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(587.33, audioCtx.currentTime); // D5
+                osc.frequency.setValueAtTime(880, audioCtx.currentTime + 0.1);  // A5
+                gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.25);
+            } else if (type === 'crash') {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(150, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(40, audioCtx.currentTime + 0.4);
+                gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.4);
+            }
+        }
+
+        // حالة اللعبة والمهمات
+        let currentMission = 1;
+        let coinsCollected = 0;
+        let isPlaying = false;
+        let isNitro = false;
+        let baseSpeed = 6;
+        let currentSpeed = 6;
+
+        const missions = {
+            1: { targetCoins: 5, desc: "اجمع 5 عملات ذهبية لفتح التعديل الأول للسيارة." },
+            2: { targetCoins: 10, desc: "المرور مزدحم! اجمع 10 عملات، السرعة زادت بشكل ملحوظ." },
+            3: { targetCoins: 15, desc: "المهمة النهائية الأسطورية! اجمع 15 عملة في الوضع الفائق وتجنب الخصوم العنيفين." }
+        };
+
+        // عناصر البيئة واللاعب
+        let player = { x: 225, y: 580, w: 45, h: 80 };
+        let roadLines = [];
+        let enemies = [];
+        let coins = [];
+        let particles = [];
+
+        // إنشاء خطوط الطريق
+        for(let i=0; i<6; i++) { roadLines.push({x: 222, y: i * 130, w: 6, h: 70}); }
+
+        // تتبع الحركة بالماوس واللمس لتفاعل فوري ومباشر
+        function updatePlayerPos(clientX) {
+            if (!isPlaying) return;
+            const rect = canvas.getBoundingClientRect();
+            let targetX = clientX - rect.left;
+            // إبقاء السيارة داخل حدود الحلبة
+            if (targetX < 40) targetX = 40;
+            if (targetX > 410) targetX = 410;
+            player.x = targetX - player.w/2;
+        }
+
+        canvas.addEventListener('mousemove', (e) => updatePlayerPos(e.clientX));
+        canvas.addEventListener('touchmove', (e) => { updatePlayerPos(e.touches[0].clientX); e.preventDefault(); }, {passive: false});
+        
+        // تفعيل النيترو بالضغط المطول
+        window.addEventListener('mousedown', () => { if(isPlaying) isNitro = true; });
+        window.addEventListener('mouseup', () => { isNitro = false; });
+        window.addEventListener('touchstart', () => { if(isPlaying) isNitro = true; });
+        window.addEventListener('touchend', () => { isNitro = false; });
+
+        function initMission() {
+            if (!missions[currentMission]) {
+                victoryScreen.classList.remove('hide');
+                isPlaying = false;
+                return;
+            }
+            mTitle.innerText = `المهمة ${currentMission}`;
+            mDesc.innerText = missions[currentMission].desc;
+            hudMission.innerText = currentMission;
+            hudCoins.innerText = `0/${missions[currentMission].targetCoins}`;
+            progressBar.style.width = '0%';
+            coinsCollected = 0;
+            enemies = [];
+            coins = [];
+            baseSpeed = 5 + (currentMission * 2);
+        }
+
+        function startTheGame() {
+            audioCtx.resume();
+            startScreen.classList.add('hide');
+            gameOverScreen.classList.add('hide');
+            isPlaying = true;
+            loop();
+        }
+
+        startBtn.addEventListener('click', startTheGame);
+        retryBtn.addEventListener('click', () => { initMission(); startTheGame(); });
+
+        // توليد تأثير جزيئات الانفجار والشرر (Particles VFX)
+        function createSparks(x, y, color) {
+            for(let i=0; i<10; i++) {
+                particles.push({
+                    x: x, y: y,
+                    vx: (Math.random() - 0.5) * 6,
+                    vy: (Math.random() - 0.5) * 6,
+                    radius: Math.random() * 4 + 1,
+                    color: color,
+                    alpha: 1
+                });
+            }
+        }
+
+        // الحلقة البرمجية لتحديث الأنيميشن والرسوميات عالية الدقة HD Canvas
+        function loop() {
+            if (!isPlaying) return;
+
+            // ضبط سرعة الحركة بناءً على تفعيل النيترو أو عدمه
+            currentSpeed = isNitro ? baseSpeed * 1.8 : baseSpeed;
+            hudSpeed.innerText = Math.round(currentSpeed * 25);
+
+            // تصفية الشاشة ورسم الخلفية والشارع
+            ctx.fillStyle = '#111118';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // حدود الطريق المضيئة (Cyber Neon Edges)
+            ctx.strokeStyle = isNitro ? '#ff0055' : '#00ffcc';
+            ctx.lineWidth = 4;
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = ctx.strokeStyle;
+            ctx.beginPath(); ctx.moveTo(25, 0); ctx.lineTo(25, canvas.height); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(425, 0); ctx.lineTo(425, canvas.height); ctx.stroke();
+            ctx.shadowBlur = 0; // إلغاء التوهج لباقي العناصر لضمان الأداء السلس
+
+            // تحريك ورسم خطوط الأسفلت
+            ctx.fillStyle = 'rgba(255,255,255,0.3)';
+            roadLines.forEach(line => {
+                line.y += currentSpeed;
+                if(line.y > canvas.height) line.y = -70;
+                ctx.fillRect(line.x, line.y, line.w, line.h);
+            });
+
+            // توليد الأعداء والعملات ديناميكياً
+            if(Math.random() < 0.02 && enemies.length < 3) {
+                enemies.push({ x: Math.random() * 320 + 40, y: -90, w: 45, h: 80, speed: Math.random() * 2 + 2, color: `hsl(${Math.random() * 360}, 100%, 50%)` });
+            }
+            if(Math.random() < 0.015 && coins.length < 2) {
+                coins.push({ x: Math.random() * 340 + 40, y: -40, radius: 12, angle: 0 });
+            }
+
+            // تحريك ورسم سيارات الأعداء والتحقق من الاصطدام
+            enemies.forEach((enemy, index) => {
+                enemy.y += currentSpeed - enemy.speed;
+                ctx.fillStyle = enemy.color;
+                ctx.fillRect(enemy.x, enemy.y, enemy.w, enemy.h);
+                // إضاءة خلفية للسيارات المنافسة
+                ctx.fillStyle = '#fff'; ctx.fillRect(enemy.x+5, enemy.y+enemy.h-5, 10, 5); ctx.fillRect(enemy.x+enemy.w-15, enemy.y+enemy.h-5, 10, 5);
+
+                // فحص التصادم
+                if (player.x < enemy.x + enemy.w && player.x + player.w > enemy.x && player.y < enemy.y + enemy.h && player.y + player.h > enemy.y) {
+                    playSound('crash');
+                    createSparks(player.x + player.w/2, player.y, '#ff0055');
+                    wrapper.classList.add('shake');
+                    setTimeout(() => wrapper.classList.remove('shake'), 300);
+                    isPlaying = false;
+                    gameOverScreen.classList.remove('hide');
+                }
+
+                if(enemy.y > canvas.height) enemies.splice(index, 1);
+            });
+
+            // تحريك ورسم العملات التفاعلية اللامعة
+            coins.forEach((coin, index) => {
+                coin.y += currentSpeed;
+                coin.angle += 0.05;
+
+                ctx.save();
+                ctx.translate(coin.x, coin.y);
+                ctx.scale(Math.sin(coin.angle), 1); // تأثير دوران ثلاثي الأبعاد هندسي
+                ctx.fillStyle = '#ffd700';
+                ctx.beginPath(); ctx.arc(0, 0, coin.radius, 0, Math.PI*2); ctx.fill();
+                ctx.restore();
+
+                // فحص التقاط العملة
+                let distX = Math.abs(coin.x - (player.x + player.w/2));
+                let distY = Math.abs(coin.y - (player.y + player.h/2));
+                if (distX < (player.w/2 + coin.radius) && distY < (player.h/2 + coin.radius)) {
+                    playSound('coin');
+                    createSparks(coin.x, coin.y, '#ffd700');
+                    coinsCollected++;
+                    coins.splice(index, 1);
+                    
+                    // تحديث شريط التقدم والواجهة
+                    let target = missions[currentMission].targetCoins;
+                    hudCoins.innerText = `${coinsCollected}/${target}`;
+                    progressBar.style.width = `${Math.min((coinsCollected/target)*100, 100)}%`;
+
+                    // التحقق من الانتقال للمهمة التالية
+                    if (coinsCollected >= target) {
+                        currentMission++;
+                        isPlaying = false;
+                        setTimeout(() => { initMission(); startScreen.classList.remove('hide'); }, 500);
+                    }
+                }
+
+                if(coin.y > canvas.height) coins.splice(index, 1);
+            });
+
+            // تحريك ومعالجة جزيئات التأثيرات البصرية (VFX Particles)
+            particles.forEach((p, index) => {
+                p.x += p.vx; p.y += p.vy; p.alpha -= 0.02;
+                if(p.alpha <= 0) particles.splice(index, 1);
+                ctx.fillStyle = p.color;
+                ctx.globalAlpha = p.alpha;
+                ctx.beginPath(); ctx.arc(p.x, p.y, p.radius, 0, Math.PI*2); ctx.fill();
+                ctx.globalAlpha = 1.0;
+            });
+
+            // رسم سيارة اللاعب الأساسية (HD Neon Custom)
+            ctx.fillStyle = '#00ffcc';
+            ctx.fillRect(player.x, player.y, player.w, player.h);
+            // زجاج السيارة الأمامي كطبقة تفاعلية
+            ctx.fillStyle = '#111'; ctx.fillRect(player.x + 5, player.y + 15, player.w - 10, 20);
+            // أضواء النيون الخلفية للنيترو المشتعل
+            ctx.fillStyle = isNitro ? '#ff0055' : '#00ffcc';
+            ctx.fillRect(player.x + 4, player.y + player.h - 8, 8, 8);
+            ctx.fillRect(player.x + player.w - 12, player.y + player.h - 8, 8, 8);
+
+            requestAnimationFrame(loop);
+        }
+
+        // تهيئة اللعبة للمرة الأولى
+        initMission();
+    </script>
+</body>
+</html>
